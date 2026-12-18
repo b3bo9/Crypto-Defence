@@ -345,13 +345,13 @@
             </div>
             <div class="grid grid-cols-3 gap-1.5 mb-2">
                 <button data-lev="2" class="lev-btn game-btn py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200">
-                    2x 🛡️<br><span class="text-[8px] text-slate-400 font-normal">75s • Scudo -15%</span>
+                    2x 🛡️<br><span class="text-[8px] text-slate-400 font-normal">25s • Scudo -15%</span>
                 </button>
                 <button data-lev="5" class="lev-btn game-btn py-1.5 rounded-lg bg-sky-500/20 border border-sky-400 text-[10px] font-bold text-sky-200">
-                    5x<br><span class="text-[8px] text-sky-300 font-normal">45s • Trader</span>
+                    5x<br><span class="text-[8px] text-sky-300 font-normal">16s • Scalp</span>
                 </button>
                 <button data-lev="10" class="lev-btn game-btn py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300">
-                    10x 🔥<br><span class="text-[8px] text-amber-200/80 font-normal">40s • +20% DMG</span>
+                    10x 🔥<br><span class="text-[8px] text-amber-200/80 font-normal">14s • +20% DMG</span>
                 </button>
             </div>
             <div class="flex items-center justify-between mb-2 px-1">
@@ -616,31 +616,31 @@
 
         const ENEMY_DEFS = {
             bear: {
-                name: 'Bear Bot', hp: 115, speed: 1.65, gold: 18, vaultDmg: 1,
+                name: 'Bear Bot', hp: 115, speed: 1.65, gold: 11, xp: 3, vaultDmg: 1,
                 armor: 0, color: 0xef4444, scale: 0.56
             },
             fud: {
-                name: 'Sciame FUD', hp: 42, speed: 3.05, gold: 8, vaultDmg: 1,
+                name: 'Sciame FUD', hp: 42, speed: 3.05, gold: 5, xp: 1.5, vaultDmg: 1,
                 armor: 0, color: 0xf97316, scale: 0.36
             },
             inflation: {
-                name: 'Inflazione', hp: 560, speed: 0.85, gold: 65, vaultDmg: 3,
+                name: 'Inflazione', hp: 560, speed: 0.85, gold: 42, xp: 10, vaultDmg: 3,
                 armor: 0.5, color: 0xa855f7, scale: 0.94, isInflation: true
             },
             bubble: {
-                name: 'Bolla Speculativa', hp: 190, speed: 1.45, gold: 24, vaultDmg: 2,
+                name: 'Bolla Speculativa', hp: 190, speed: 1.45, gold: 15, xp: 5, vaultDmg: 2,
                 armor: 0, color: 0x38bdf8, scale: 0.72, isSplitter: true
             },
             microbubble: {
-                name: 'Micro-Crack', hp: 46, speed: 2.95, gold: 6, vaultDmg: 1,
+                name: 'Micro-Crack', hp: 46, speed: 2.95, gold: 4, xp: 1.5, vaultDmg: 1,
                 armor: 0, color: 0x7dd3fc, scale: 0.34
             },
             shortseller: {
-                name: 'Short-Seller', hp: 170, speed: 2.15, gold: 34, vaultDmg: 2,
+                name: 'Short-Seller', hp: 170, speed: 2.15, gold: 22, xp: 8, vaultDmg: 2,
                 armor: 0.1, color: 0xf43f5e, scale: 0.54, isAssassin: true
             },
             blackswan: {
-                name: 'Cigno Nero', hp: 2350, speed: 0.72, gold: 250, vaultDmg: 6,
+                name: 'Cigno Nero', hp: 2350, speed: 0.72, gold: 160, xp: 25, vaultDmg: 6,
                 armor: 0.25, color: 0x0f172a, scale: 1.28, isBoss: true
             }
         };
@@ -767,6 +767,8 @@
             polarityTimer: 0,
             activeNews: null,
             newsTimer: 0,
+            catalyst: null,
+            catalystCooldown: 12.0,
 
             init() {
                 for (const key of ASSET_ORDER) {
@@ -945,6 +947,38 @@
                         this.activeNews = null;
                         if (!this.polarityInverted) UI.hideBanner();
                         World.updateWeatherLighting();
+                    }
+                }
+                // Finestre Market Catalyst (volatilità 2.5x telegrafata su una crypto)
+                if (Game.started && Game.waveActive && !Game.ended) {
+                    if (this.catalyst) {
+                        if (this.catalyst.warnTimer > 0) {
+                            this.catalyst.warnTimer -= dt;
+                            if (this.catalyst.warnTimer <= 0 && !this.catalyst.announced) {
+                                this.catalyst.announced = true;
+                                AudioSys.play('news');
+                                if (!this.activeNews && !this.polarityInverted) {
+                                    UI.showBanner('🔥', `CATALYST ATTIVO SU ${this.catalyst.ticker}: Trade 2.5x più veloci per 12s!`, 'border-amber-400/90 text-amber-300');
+                                }
+                            }
+                        } else {
+                            this.catalyst.activeTimer -= dt;
+                            if (this.catalyst.activeTimer <= 0) {
+                                this.catalyst = null;
+                                this.catalystCooldown = 20.0;
+                                if (!this.activeNews && !this.polarityInverted) UI.hideBanner();
+                            }
+                        }
+                    } else {
+                        this.catalystCooldown -= dt;
+                        if (this.catalystCooldown <= 0 && Game.towers.length > 0) {
+                            const ownedTickers = [...new Set(Game.towers.map(t => t.ticker))];
+                            const picked = ownedTickers[Math.floor(Math.random() * ownedTickers.length)];
+                            this.catalyst = { ticker: picked, warnTimer: 3.5, activeTimer: 12.0, announced: false };
+                            if (!this.activeNews && !this.polarityInverted) {
+                                UI.showBanner('🐋', `ALERT BALENA su ${picked} tra 3s! Prepara Long/Short!`, 'border-sky-400/80 text-sky-300');
+                            }
+                        }
                     }
                 }
 
@@ -1356,13 +1390,14 @@
                     }
                 }
 
-                // Inizializza matrice griglia
+               // Inizializza matrice griglia con supporto Pad fissi e blocco Margin Call
                 this.grid = [];
                 for (let r = 0; r < GRID_ROWS; r++) {
                     const rowArr = [];
                     for (let c = 0; c < GRID_COLS; c++) {
                         rowArr.push({
-                            col: c, row: r, isPath: false, special: null, tower: null, mesh: null, marker: null
+                            col: c, row: r, isPath: false, isPad: false, lockedWaves: 0,
+                            special: null, tower: null, mesh: null, marker: null, baseColor: 0x1e293b, baseEmissive: 0x0f172a
                         });
                     }
                     this.grid.push(rowArr);
@@ -1373,32 +1408,42 @@
                 }
                 this.pathPoints = bestPath.map(cell => this.gridToWorld(cell.col, cell.row, 0.22));
 
-                // Celle speciali adiacenti al percorso
+                // Seleziona esattamente 9 Pad tattici ben distribuiti lungo il percorso
                 const adjCandidates = [];
                 for (let row = 0; row < GRID_ROWS; row++) {
                     for (let col = 0; col < GRID_COLS; col++) {
                         const cell = this.grid[row][col];
                         if (cell.isPath) continue;
-                        const touchesPath = [
+                        const adjPathCount = [
                             [col + 1, row], [col - 1, row], [col, row + 1], [col, row - 1]
-                        ].some(([nc, nr]) => nc >= 0 && nc < GRID_COLS && nr >= 0 && nr < GRID_ROWS && this.grid[nr][nc].isPath);
-                        if (touchesPath) adjCandidates.push(cell);
+                        ].filter(([nc, nr]) => nc >= 0 && nc < GRID_COLS && nr >= 0 && nr < GRID_ROWS && this.grid[nr][nc].isPath).length;
+                        if (adjPathCount > 0) adjCandidates.push({ cell, score: adjPathCount + Math.random() * 0.8 });
                     }
                 }
-                for (let i = adjCandidates.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [adjCandidates[i], adjCandidates[j]] = [adjCandidates[j], adjCandidates[i]];
+                adjCandidates.sort((a, b) => b.score - a.score);
+
+                const chosenPads = [];
+                for (const item of adjCandidates) {
+                    if (chosenPads.length >= 9) break;
+                    const farEnough = chosenPads.every(p => Math.hypot(p.col - item.cell.col, p.row - item.cell.row) >= 2.1);
+                    if (farEnough) chosenPads.push(item.cell);
                 }
-                const specials = ['highground', 'highground', 'liquidity', 'liquidity', 'highvol', 'highvol'];
-                for (let i = 0; i < Math.min(specials.length, adjCandidates.length); i++) {
-                    adjCandidates[i].special = specials[i];
+                for (const item of adjCandidates) {
+                    if (chosenPads.length >= 9) break;
+                    if (!chosenPads.includes(item.cell)) chosenPads.push(item.cell);
                 }
 
+                const specials = ['highground', 'highground', 'liquidity', 'highvol', 'highvol'];
+                chosenPads.forEach((cell, idx) => {
+                    cell.isPad = true;
+                    if (idx < specials.length) cell.special = specials[idx];
+                });
+
                 // Geometrie celle
-                const tileGeo = new THREE.BoxGeometry(TILE_SIZE * 0.94, 0.34, TILE_SIZE * 0.94);
-                const highGeo = new THREE.BoxGeometry(TILE_SIZE * 0.94, 0.56, TILE_SIZE * 0.94);
+                const padGeo = new THREE.BoxGeometry(TILE_SIZE * 0.90, 0.40, TILE_SIZE * 0.90);
+                const highGeo = new THREE.BoxGeometry(TILE_SIZE * 0.90, 0.58, TILE_SIZE * 0.90);
                 const pathGeo = new THREE.BoxGeometry(TILE_SIZE * 0.98, 0.20, TILE_SIZE * 0.98);
-                const frameGeo = new THREE.RingGeometry(0.72, 0.86, 4);
+                const frameGeo = new THREE.RingGeometry(0.70, 0.86, 4);
 
                 for (let row = 0; row < GRID_ROWS; row++) {
                     for (let col = 0; col < GRID_COLS; col++) {
@@ -1406,73 +1451,66 @@
                         const pos = this.gridToWorld(col, row, 0);
 
                         if (cell.isPath) {
-                            const mat = new THREE.MeshStandardMaterial({
-                                color: 0x1e293b,
-                                emissive: 0x0f172a,
-                                roughness: 0.72,
-                                metalness: 0.25
-                            });
-                            const mesh = new THREE.Mesh(pathGeo, mat);
+                            const mesh = new THREE.Mesh(
+                                pathGeo,
+                                new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x0f172a, roughness: 0.72, metalness: 0.25 })
+                            );
                             mesh.position.set(pos.x, -0.05, pos.z);
                             mesh.receiveShadow = true;
                             this.mapGroup.add(mesh);
-                        } else {
-                            let color = ((col + row) % 2 === 0) ? 0x0f172a : 0x131d33;
-                            let emissive = 0x020617;
-                            let geo = tileGeo;
-                            let yPos = 0.02;
-                            let markerColor = null;
+                        } else if (cell.isPad) {
+                            let color = 0x1e3a5f, emissive = 0x0c4a6e, geo = padGeo, yPos = 0.05, markerColor = 0x38bdf8;
+                            if (cell.special === 'highground') { color = 0x1d4ed8; emissive = 0x1e40af; geo = highGeo; yPos = 0.14; markerColor = 0x38bdf8; }
+                            else if (cell.special === 'liquidity') { color = 0x047857; emissive = 0x065f46; markerColor = 0x34d399; }
+                            else if (cell.special === 'highvol') { color = 0xb45309; emissive = 0x92400e; markerColor = 0xfbbf24; }
 
-                            if (cell.special === 'highground') {
-                                color = 0x1d4ed8;
-                                emissive = 0x0c2461;
-                                geo = highGeo;
-                                yPos = 0.13;
-                                markerColor = 0x38bdf8;
-                            } else if (cell.special === 'liquidity') {
-                                color = 0x047857;
-                                emissive = 0x064e3b;
-                                markerColor = 0x34d399;
-                            } else if (cell.special === 'highvol') {
-                                color = 0xb45309;
-                                emissive = 0x78350f;
-                                markerColor = 0xfbbf24;
-                            }
-
-                            const mat = new THREE.MeshStandardMaterial({
-                                color, emissive, emissiveIntensity: 0.35,
-                                roughness: 0.6, metalness: 0.25
-                            });
-                            const mesh = new THREE.Mesh(geo, mat);
+                            cell.baseColor = color;
+                            cell.baseEmissive = emissive;
+                            const mesh = new THREE.Mesh(
+                                geo,
+                                new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 0.42, roughness: 0.45, metalness: 0.35 })
+                            );
                             mesh.position.set(pos.x, yPos, pos.z);
                             mesh.receiveShadow = true;
                             mesh.castShadow = true;
                             mesh.userData = { tile: cell };
                             cell.mesh = mesh;
-                            cell.topY = yPos + (cell.special === 'highground' ? 0.28 : 0.17);
+                            cell.topY = yPos + (cell.special === 'highground' ? 0.29 : 0.20);
                             this.mapGroup.add(mesh);
                             this.buildableMeshes.push(mesh);
 
-                            // Marker 3D olografico per celle speciali
-                            if (markerColor) {
-                                const mGroup = new THREE.Group();
-                                mGroup.position.set(pos.x, cell.topY + 0.03, pos.z);
-                                const frame = new THREE.Mesh(
-                                    frameGeo,
-                                    new THREE.MeshBasicMaterial({ color: markerColor, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
-                                );
-                                frame.rotation.x = -Math.PI / 2;
-                                frame.rotation.z = Math.PI / 4;
+                            // Cornice luminosa sempre visibile sui 9 Pad edificabili
+                            const mGroup = new THREE.Group();
+                            mGroup.position.set(pos.x, cell.topY + 0.03, pos.z);
+                            const frame = new THREE.Mesh(
+                                frameGeo,
+                                new THREE.MeshBasicMaterial({ color: markerColor, side: THREE.DoubleSide, transparent: true, opacity: cell.special ? 0.85 : 0.45 })
+                            );
+                            frame.rotation.x = -Math.PI / 2;
+                            frame.rotation.z = Math.PI / 4;
+                            mGroup.add(frame);
+
+                            if (cell.special) {
                                 const gem = new THREE.Mesh(
                                     this.sharedGeo.specialDiamond,
-                                    new THREE.MeshBasicMaterial({ color: markerColor, transparent: true, opacity: 0.85, wireframe: true })
+                                    new THREE.MeshBasicMaterial({ color: markerColor, transparent: true, opacity: 0.88, wireframe: true })
                                 );
                                 gem.position.y = 0.42;
-                                mGroup.add(frame, gem);
-                                this.mapGroup.add(mGroup);
-                                cell.marker = mGroup;
+                                mGroup.add(gem);
                                 this.specialTileMarkers.push({ tile: cell, gem, group: mGroup });
                             }
+                            this.mapGroup.add(mGroup);
+                            cell.marker = mGroup;
+                        } else {
+                            // Terreno non edificabile (blocchi decorativi del Trading Floor)
+                            const decoH = 0.16 + ((col * 3 + row * 7) % 4) * 0.06;
+                            const decoMesh = new THREE.Mesh(
+                                new THREE.BoxGeometry(TILE_SIZE * 0.92, decoH, TILE_SIZE * 0.92),
+                                new THREE.MeshStandardMaterial({ color: 0x090e1a, emissive: 0x020617, roughness: 0.9, metalness: 0.15 })
+                            );
+                            decoMesh.position.set(pos.x, -0.18 + decoH * 0.5, pos.z);
+                            decoMesh.receiveShadow = true;
+                            this.mapGroup.add(decoMesh);
                         }
                     }
                 }
@@ -2089,7 +2127,7 @@
             endless: false,
             vaultHp: 20,
             maxVaultHp: 20,
-            gold: 340,
+            gold: 260,
             wave: 0,
             waveActive: false,
             speedMult: 1,
@@ -2115,6 +2153,7 @@
             stats: { tradesWon: 0, shortsWon: 0, doubleUpgrades: 0, liquidations: 0, dividends: 0, kills: 0 },
 
             reset() {
+                
                 this.ended = false;
                 this.endless = false;
                 this.vaultHp = 20;
@@ -2142,6 +2181,7 @@
                 Market.polarityTimer = 0;
                 Market.activeNews = null;
                 Market.newsTimer = 0;
+                Market.catalyst = null; Market.catalystCooldown = 12.0;
 
                 UI.clearOverlayPools();
                 World.generateProceduralMap();
@@ -2158,14 +2198,22 @@
                 document.getElementById('btn-speed').textContent = '1x';
             },
 
-            // Helper unificato per calcolo P&L e linee Sparkline
+            getTowerCost(ticker) {
+                const def = ASSET_DEFS[ticker];
+                if (!def) return 999;
+                const owned = this.towers.filter(t => t.ticker === ticker).length;
+                return Math.round(def.cost * Math.pow(1.6, owned));
+            },
+
+            // Helper unificato per calcolo P&L (Scalping rapido + Market Catalyst)
             getTradeSpeedFactor(tower, dir, leverage) {
                 const volSpeed = tower.tile.special === 'highvol' ? 1.3 : 1.0;
                 const memeMult = this.synergies.memeMania ? 1.25 : 1.0;
                 const newsShortMult = (Market.activeNews && Market.activeNews.id === 'whale_dump' && dir === 'SHORT') ? 1.35 : 1.0;
                 const newsLongMult = (Market.activeNews && Market.activeNews.id === 'meme_season' && tower.def.group === 'MEME' && dir === 'LONG') ? 1.35 : 1.0;
+                const catalystMult = (Market.catalyst && Market.catalyst.warnTimer <= 0 && Market.catalyst.ticker === tower.ticker) ? 2.5 : 1.0;
                 const normFactor = 1 / Math.max(0.00025, tower.def.vol * 2.8);
-                return normFactor * leverage * 24 * Market.betSensMult * volSpeed * memeMult * newsShortMult * newsLongMult;
+                return normFactor * leverage * 52 * Market.betSensMult * volSpeed * memeMult * newsShortMult * newsLongMult * catalystMult;
             },
 
             recalcSynergies() {
@@ -2255,13 +2303,19 @@
 
             placeTower(tile, ticker) {
                 const def = ASSET_DEFS[ticker];
-                if (!def || tile.tower || tile.isPath) return;
-                if (this.gold < def.cost) {
-                    UI.spawnFloatingText(World.gridToWorld(tile.col, tile.row, 1.2), 'ORO INSUFFICIENTE!', '#fb7185');
+                if (!def || !tile.isPad || tile.tower || tile.isPath) return;
+                if (tile.lockedWaves > 0) {
+                    UI.spawnFloatingText(World.gridToWorld(tile.col, tile.row, 1.3), `🔒 SLOT LIQUIDATO (${tile.lockedWaves} OND)`, '#fb7185');
                     AudioSys.play('hurt');
                     return;
                 }
-                this.gold -= def.cost;
+                const cost = this.getTowerCost(ticker);
+                if (this.gold < cost) {
+                    UI.spawnFloatingText(World.gridToWorld(tile.col, tile.row, 1.2), `SERVONO ${cost}g!`, '#fb7185');
+                    AudioSys.play('hurt');
+                    return;
+                }
+                this.gold -= cost;
                 const mesh = World.createTowerMesh(ticker);
                 const pos = World.gridToWorld(tile.col, tile.row, tile.topY);
                 mesh.position.copy(pos);
@@ -2317,11 +2371,10 @@
             },
 
             executeMoveOrSwap(tower, targetTile) {
-                if (!tower || !targetTile || targetTile.isPath || targetTile === tower.tile) {
-                    UI.setBuildMode(null);
-                    return;
-                }
-                if (this.gold < MOVE_TOWER_COST) {
+                if (!tower || !targetTile || !targetTile.isPad || targetTile.lockedWaves > 0 || targetTile.isPath || targetTile === tower.tile) {
+                    if (targetTile && targetTile.lockedWaves > 0) {
+                        UI.spawnFloatingText(World.gridToWorld(targetTile.col, targetTile.row, 1.3), '🔒 SLOT LIQUIDATO!', '#fb7185');
+                    }
                     UI.setBuildMode(null);
                     return;
                 }
@@ -2406,7 +2459,7 @@
 
             sellTower(tower) {
                 if (!tower) return;
-                const rate = tower.tile.special === 'liquidity' ? 0.92 : 0.85;
+                const rate = tower.tile.special === 'liquidity' ? 0.70 : 0.55;
                 const refund = Math.round(tower.totalInvested * rate);
                 this.gold += refund;
                 UI.spawnFloatingText(tower.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), `+${refund}g`, '#fbbf24');
@@ -2433,15 +2486,15 @@
                 if (!tower || tower.trade || tower.tier >= 5) return;
                 const cost = this.getBetCost(tower, this.selectedLeverage);
                 if (this.gold < cost) {
-                    UI.spawnFloatingText(tower.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), `SERVONO ${cost}g!`, '#fb7185');
+                    UI.spawnFloatingText(tower.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), `COLLATERALE ${cost}g!`, '#fb7185');
                     AudioSys.play('hurt');
                     return;
                 }
+                // L'oro viene bloccato come Collaterale (restituito se chiudi in profitto)
                 this.gold -= cost;
-                tower.totalInvested += Math.round(cost * 0.5);
                 if (this.hotHandTimer > 0) this.hotHandTimer = 0;
 
-                const duration = this.selectedLeverage === 2 ? 75.0 : (this.selectedLeverage === 10 ? 40.0 : 45.0);
+                const duration = this.selectedLeverage === 2 ? 25.0 : (this.selectedLeverage === 10 ? 14.0 : 16.0);
                 const asset = Market.assets[tower.ticker];
                 tower.trade = {
                     dir,
@@ -2470,6 +2523,8 @@
                 tower.trade = null;
 
                 if (pnl >= 1.5) {
+                    // Profitto: recuperi il 100% del Collaterale + progresso Evoluzione
+                    this.gold += tr.stake;
                     this.stats.tradesWon++;
                     if (tr.dir === 'SHORT') this.stats.shortsWon++;
                     this.hotHandStreak++;
@@ -2490,32 +2545,31 @@
                         this.evolveTower(tower, 1);
                     } else {
                         tower.evolutionProgress = Math.min(99, totalEvo);
-                        const bonusGold = Math.round(tr.stake * 0.35);
-                        this.gold += bonusGold;
                         AudioSys.play('upgrade');
                         UI.spawnFloatingText(
                             tower.pos.clone().add(new THREE.Vector3(0, 2.1, 0)),
-                            `TAKE PROFIT +${Math.round(pnl)}% (+${bonusGold}g)`,
+                            `TP +${Math.round(pnl)}% (COLLAT. +${tr.stake}g)`,
                             '#34d399'
                         );
                     }
                 } else if (forcedByTimer && pnl >= -2.0 && pnl < 1.5) {
-                    // Gestione Mercato Piatto: rimborso 60% senza danno HP
-                    const refund = Math.round(tr.stake * 0.60);
+                    // Mercato piatto: rimborso 75% del collaterale, 0 danni HP
+                    const refund = Math.round(tr.stake * 0.75);
                     this.gold += refund;
                     UI.spawnFloatingText(
                         tower.pos.clone().add(new THREE.Vector3(0, 2.0, 0)),
-                        `MERCATO LATERALE (+${refund}g)`,
+                        `LATERALE (+${refund}g)`,
                         '#94a3b8'
                     );
                 } else {
+                    // Stop-Loss: perdi il collaterale + danno HP
                     this.hotHandStreak = 0;
-                    const hpLoss = Math.round(Math.max(4, Math.abs(pnl) * 0.42));
+                    const hpLoss = Math.round(Math.max(5, Math.abs(pnl) * 0.45));
                     tower.hp = Math.max(1, tower.hp - hpLoss);
                     AudioSys.play('hurt');
                     UI.spawnFloatingText(
                         tower.pos.clone().add(new THREE.Vector3(0, 2.0, 0)),
-                        forcedByTimer ? `SCADUTO (${Math.round(pnl)}%)` : `STOP-LOSS -${hpLoss} HP`,
+                        forcedByTimer ? `PERSO -${tr.stake}g (${Math.round(pnl)}%)` : `STOP-LOSS -${tr.stake}g`,
                         '#fb7185'
                     );
                 }
@@ -2563,7 +2617,15 @@
                 World.triggerShake(0.45, 0.24);
                 World.spawnShockwave(tower.pos, 0xf43f5e, 4.2, 0.65);
                 World.spawnParticles(tower.pos, 0xf43f5e, 22, 6.2);
-                UI.spawnFloatingText(tower.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), '💥 MARGIN CALL! LIQUIDATA!', '#fb7185');
+                UI.spawnFloatingText(tower.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), '💥 LIQUIDATA! SLOT BLOCCATO 1 OND', '#fb7185');
+
+                // Blocca il Pad per 1 ondata intera e coloralo di rosso
+                const tile = tower.tile;
+                tile.lockedWaves = 1;
+                if (tile.mesh) {
+                    tile.mesh.material.color.setHex(0x7f1d1d);
+                    tile.mesh.material.emissive.setHex(0x991b1b);
+                }
 
                 for (const e of this.enemies) {
                     if (!e.dead && e.pos.distanceTo(tower.pos) <= 4.5) {
@@ -2691,7 +2753,16 @@
                 if (e.dead) return;
                 e.dead = true;
                 this.stats.kills++;
-                if (sourceTower) sourceTower.waveKills++;
+                if (sourceTower) {
+                    sourceTower.waveKills++;
+                    if (sourceTower.tier < 5) {
+                        sourceTower.evolutionProgress += (e.def.xp || 2);
+                        if (sourceTower.evolutionProgress >= 100) {
+                            sourceTower.evolutionProgress = 0;
+                            this.evolveTower(sourceTower, 1);
+                        }
+                    }
+                }
 
                 World.spawnParticles(e.pos, e.def.color, e.def.isBoss ? 26 : 9, e.def.isBoss ? 6.0 : 3.8);
                 World.disposeObjectResources(e.mesh);
@@ -3151,27 +3222,40 @@
                 UI.updateTopHUD();
             },
 
-            onWaveComplete() {
+           onWaveComplete() {
                 this.waveActive = false;
-                const waveBonus = 45 + this.wave * 10;
+
+                // Sblocca eventuali Pad congelati da Margin Call
+                for (let r = 0; r < GRID_ROWS; r++) {
+                    for (let c = 0; c < GRID_COLS; c++) {
+                        const cell = World.grid[r][c];
+                        if (cell.lockedWaves > 0) {
+                            cell.lockedWaves--;
+                            if (cell.lockedWaves === 0 && cell.mesh) {
+                                cell.mesh.material.color.setHex(cell.baseColor);
+                                cell.mesh.material.emissive.setHex(cell.baseEmissive);
+                                UI.spawnFloatingText(World.gridToWorld(c, r, 1.4), '🔓 SLOT SBLOCCATO', '#34d399');
+                            }
+                        }
+                    }
+                }
+
+                // Bonus ondata legato agli HP rimasti del Caveau
+                const waveBonus = 20 + this.vaultHp;
                 let totalDiv = 0;
+                const cashBase = this.gold;
 
                 for (const t of this.towers) {
+                    // SOL genera interesse % sull'oro non speso (cap 60g per torre)
                     if (t.def.type === 'sol') {
-                        const rawDiv = t.def.baseDiv + t.def.tierDiv * (t.tier - 1);
-                        const div = Math.round(rawDiv * (t.spec === 'validator' ? 1.5 : 1.0));
+                        const rate = 0.08 + (t.tier - 1) * 0.03;
+                        const cap = Math.round(60 * (t.spec === 'validator' ? 1.5 : 1.0));
+                        const div = Math.min(cap, Math.round(cashBase * rate * (t.spec === 'validator' ? 1.5 : 1.0)));
                         totalDiv += div;
-                        UI.spawnFloatingText(t.pos.clone().add(new THREE.Vector3(0, 1.9, 0)), `STAKING +${div}g`, '#14b8a6');
+                        UI.spawnFloatingText(t.pos.clone().add(new THREE.Vector3(0, 1.9, 0)), `INTERESSE +${div}g`, '#14b8a6');
                     }
                     if (this.synergies.hodl && t.hp < t.maxHp) {
                         t.hp = Math.min(t.maxHp, t.hp + Math.round(t.maxHp * 0.15));
-                    }
-                    if (t.waveKills > 0 && t.tier < 5) {
-                        t.evolutionProgress += 4;
-                        if (t.evolutionProgress >= 100) {
-                            t.evolutionProgress = 0;
-                            this.evolveTower(t, 1);
-                        }
                     }
                 }
 
@@ -3277,7 +3361,7 @@
                     btn.className = 'game-btn flex-shrink-0 w-[96px] sm:w-[114px] rounded-xl p-2 bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-left flex flex-col gap-0.5';
                     btn.innerHTML = `
                         <div class="flex items-center justify-between w-full">
-                            <span class="font-mono font-extrabold text-xs text-white">${key}</span>
+                           <span id="dock-cost-${key}" <span class="font-mono font-extrabold text-xs text-white">${key}</span>
                             <span class="text-[8px] font-bold px-1 rounded ${badgeCls}">${def.badge}</span>
                         </div>
                         <div id="dock-price-${key}" class="font-mono text-[10px] text-slate-300 truncate">${formatPrice(key, def.basePrice)}</div>
@@ -3303,7 +3387,7 @@
 
                 const hint = document.getElementById('build-hint');
                 if (ticker) {
-                    document.getElementById('build-hint-text').textContent = `Tocca una cella libera per piazzare ${ticker} (${ASSET_DEFS[ticker].cost}g)`;
+                    document.getElementById('build-hint-text').textContent = `Tocca una cella libera per piazzare ${ticker} (${Game.getTowerCost(ticker)}g)`;
                     hint.classList.remove('hidden');
                 } else {
                     hint.classList.add('hidden');
@@ -3314,17 +3398,19 @@
             updateDockCards() {
                 for (const key of ASSET_ORDER) {
                     const a = Market.assets[key];
-                    const def = ASSET_DEFS[key];
+                    const cost = Game.getTowerCost(key);
                     const card = document.getElementById(`dock-card-${key}`);
                     const pEl = document.getElementById(`dock-price-${key}`);
                     const pctEl = document.getElementById(`dock-pct-${key}`);
+                    const costEl = document.getElementById(`dock-cost-${key}`);
                     if (!card || !a) continue;
 
                     pEl.textContent = formatPrice(key, a.price);
                     pctEl.textContent = formatPct(a.dailyPct);
                     pctEl.className = `font-mono font-bold text-[10px] ${a.dailyPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+                    if (costEl) costEl.textContent = `${cost}g`;
                     card.classList.toggle('dock-card-active', Game.buildTicker === key);
-                    card.style.opacity = Game.gold < def.cost ? '0.62' : '1';
+                    card.style.opacity = Game.gold < cost ? '0.62' : '1';
                 }
             },
 
@@ -3554,12 +3640,12 @@
                     });
                 }
 
-                const sellRate = t.tile.special === 'liquidity' ? 0.92 : 0.85;
+                const sellRate = t.tile.special === 'liquidity' ? 0.70 : 0.55;
                 document.getElementById('btn-sell-tower').textContent = `💸 Vendi (+${Math.round(t.totalInvested * sellRate)}g)`;
                 document.getElementById('btn-move-tower').disabled = Game.gold < MOVE_TOWER_COST;
                 const tileLabels = {
                     highground: '🎯 High Ground (+15% Raggio)',
-                    liquidity: '💚 Hub Liquidità (Cura + Rimborso 92%)',
+                    liquidity: '💚 Hub Liquidità (Cura + Rimborso 70%)',
                     highvol: '⚡ Alta Volatilità (+30% Vel. Trade)'
                 };
                 document.getElementById('insp-tile-bonus').textContent = tileLabels[t.tile.special] || 'Terreno Standard';
@@ -3632,7 +3718,40 @@
                     drawGuide(targetYVal, 'rgba(52,211,153,0.9)', 'LV+1');
                     drawGuide(riskYVal, 'rgba(251,113,133,0.9)', 'RISK');
                 }
+// Supporto e Resistenza sugli ultimi 20 tick
+                const recent = pts.slice(-20);
+                const resVal = Math.max(...recent);
+                const supVal = Math.min(...recent);
+                const drawSR = (val, color, lbl) => {
+                    const y = mapY(val);
+                    ctx.save();
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 0.8;
+                    ctx.setLineDash([2, 3]);
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+                    ctx.fillStyle = color;
+                    ctx.font = 'bold 8px JetBrains Mono, monospace';
+                    ctx.fillText(lbl, w - 22, Math.max(9, Math.min(h - 3, y - 2)));
+                    ctx.restore();
+                };
+                drawSR(resVal, 'rgba(52,211,153,0.45)', 'RES');
+                drawSR(supVal, 'rgba(251,113,133,0.45)', 'SUP');
 
+                // Media Mobile Esponenziale (EMA gialla) per leggere trend/rimbalzi
+                ctx.save();
+                ctx.beginPath();
+                let ema = pts[0];
+                const alpha = 0.25;
+                for (let i = 0; i < pts.length; i++) {
+                    ema = i === 0 ? pts[0] : (pts[i] * alpha + ema * (1 - alpha));
+                    const x = (i / (pts.length - 1)) * w;
+                    const y = mapY(ema);
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                ctx.restore();
                 const strokeCol = pts[pts.length - 1] >= pts[0] ? '#34d399' : '#fb7185';
                 ctx.beginPath();
                 for (let i = 0; i < pts.length; i++) {
@@ -3698,14 +3817,32 @@
                     if (!entry) {
                         const el = document.createElement('div');
                         el.className = 'overlay-anchor glass-pill px-1.5 py-0.5 rounded-lg border text-[9px] font-mono leading-tight whitespace-nowrap';
-                        el.innerHTML = `<div class="flex items-center gap-1"><span class="font-extrabold text-white">${t.ticker}</span><span class="t-lv text-sky-300">L1</span><span class="t-dir text-emerald-400">▲</span><span class="t-spec text-amber-300 hidden">★</span><span class="t-tr hidden"></span></div><div class="w-full h-1 rounded-full bg-slate-800 mt-0.5 overflow-hidden"><div class="t-hp h-full bg-emerald-400"></div></div>`;
+                        el.innerHTML = `
+                            <div class="flex items-center gap-1">
+                                <span class="font-extrabold text-white">${t.ticker}</span>
+                                <span class="t-lv text-sky-300">L1</span>
+                                <span class="t-dir text-emerald-400">▲</span>
+                                <span class="t-spec text-amber-300 hidden">★</span>
+                                <button type="button" class="t-tr hidden pointer-events-auto cursor-pointer px-1 rounded bg-slate-950/90 border border-emerald-400/50 hover:brightness-125" title="Clicca per chiudere subito il trade"></button>
+                            </div>
+                            <div class="w-full h-1 rounded-full bg-slate-800 mt-0.5 overflow-hidden">
+                                <div class="t-hp h-full bg-emerald-400"></div>
+                            </div>
+                        `;
+                        const trBtn = el.querySelector('.t-tr');
+                        const towerId = t.id;
+                        trBtn.addEventListener('pointerup', (ev) => {
+                            ev.stopPropagation();
+                            const found = Game.towers.find(x => x.id === towerId);
+                            if (found && found.trade) Game.closeTrade(found, false);
+                        });
                         towerLayer.appendChild(el);
                         entry = {
                             el,
                             lv: el.querySelector('.t-lv'),
                             dir: el.querySelector('.t-dir'),
                             spec: el.querySelector('.t-spec'),
-                            tr: el.querySelector('.t-tr'),
+                            tr: trBtn,
                             hp: el.querySelector('.t-hp')
                         };
                         this.towerPillMap.set(t.id, entry);
